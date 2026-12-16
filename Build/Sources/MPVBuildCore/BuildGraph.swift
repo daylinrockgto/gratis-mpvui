@@ -157,7 +157,8 @@ struct BuildGraph {
                 root: root,
                 runner: runner,
                 jobs: jobs,
-                version: native.source(id).version
+                version: native.source(id).version,
+                gpl: native.apple.features.gpl
             )
 
             if id == "ffmpeg" {

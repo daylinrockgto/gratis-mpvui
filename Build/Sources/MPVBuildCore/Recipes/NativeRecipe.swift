@@ -37,6 +37,8 @@ struct RecipeContext: Sendable {
     let runner: Runner
     let jobs: Int
     let version: String
+    /// Gratis fork: false builds mpv with -Dgpl=false and FFmpeg without --enable-gpl, delogo or Samba.
+    let gpl: Bool
 
     var flags: [String] {
         var flags = [
@@ -208,7 +210,8 @@ enum FFmpegRecipe {
             "PKG_CONFIG_LIBDIR": pkgPaths.joined(separator: ":")
         ]) { _, new in new }
 
-        var args = try FFmpegFlags.configureFlags + [
+        // Gratis fork: an LGPL profile leaves out the GPL-only delogo filter.
+        var args = try FFmpegFlags.configureFlags.filter { c.gpl || $0 != "--enable-filter=delogo" } + [
             "--prefix=/usr/local",
             "--arch=\(c.arch == "x86_64" ? "x86_64" : "aarch64")",
             "--target-os=darwin",
@@ -216,7 +219,6 @@ enum FFmpegRecipe {
             "--cxx=/usr/bin/clang++",
             "--disable-debug",
             "--enable-stripping",
-            "--enable-gpl",
             "--host-cc=/usr/bin/clang",
             "--host-cflags=@mpvbuild-hostflags.rsp",
             "--host-ldflags=@mpvbuild-hostflags.rsp",
@@ -227,7 +229,6 @@ enum FFmpegRecipe {
             "--ignore-tests=TESTS",
             "--enable-audiotoolbox",
             "--enable-videotoolbox",
-            "--disable-securetransport",
             // FFmpeg 9 compiles Vulkan shaders ahead of time with a host tool.
             "--glslc=\(c.runner.executable("glslc").path)",
         ]
@@ -240,6 +241,12 @@ enum FFmpegRecipe {
         if c.arch == "x86_64", assemblyEnabled {
             try args += ["--x86asmexe=\(c.runner.executable("nasm").path)"]
         }
+
+        // Gratis fork: the profile decides GPL and Samba; the lock's dependencies decide TLS. Without gnutls in the lock,
+        // FFmpeg uses Apple's Secure Transport.
+        args += c.gpl ? ["--enable-gpl"] : []
+        let tls = c.dependencies["gnutls"] != nil
+        args += [tls ? "--disable-securetransport" : "--enable-securetransport"]
 
         for id in [
             "gmp",
@@ -255,13 +262,13 @@ enum FFmpegRecipe {
             "libdovi",
             "libuavs3d",
             "libsmbclient"
-        ] {
+        ] where (id != "libsmbclient" || c.gpl) && ((id != "gmp" && id != "gnutls") || tls) {
             try require(c.dependencies[id] != nil, "Missing explicit FFmpeg dependency \(id)")
             args.append("--enable-" + id)
         }
 
+        args += c.gpl ? ["--enable-protocol=libsmbclient"] : []
         args += [
-            "--enable-protocol=libsmbclient",
             "--enable-decoder=libdav1d",
             "--enable-decoder=libuavs3d",
             "--enable-filter=ass",
