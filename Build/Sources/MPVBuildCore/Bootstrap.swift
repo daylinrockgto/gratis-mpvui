@@ -67,7 +67,9 @@ enum Bootstrap {
                 try Archive.extract(archive, to: directory, runner: runner)
 
                 if asset.id == "ninja" {
-                    let binary = directory.appendingPathComponent("ninja/data/bin/ninja")
+                    // Gratis fork: the locked 1.13.2 wheel keeps its binary in its .data/scripts folder.
+                    let scripts = directory.appendingPathComponent("ninja-1.13.2.data/scripts/ninja")
+                    let binary = fm.fileExists(atPath: scripts.path) ? scripts : directory.appendingPathComponent("ninja/data/bin/ninja")
                     try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
                     try remove(destination)
                     try fm.createSymbolicLink(at: destination, withDestinationURL: binary)
