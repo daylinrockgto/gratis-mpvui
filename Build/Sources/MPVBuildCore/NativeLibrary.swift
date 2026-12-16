@@ -21,8 +21,15 @@ enum NativeLibrary {
 
         try require(symbols.contains("_mpv_create") && symbols.contains("_mpv_initialize"), "Missing public libmpv API declarations")
 
-        return symbols
+        // Gratis fork: FFmpeg's own identity functions stay reachable, so an app can read the licence and the configure
+        // line it links at runtime (the store build must show it is LGPL). Everything else stays internal.
+        return symbols.union(ffmpegIdentity)
     }
+
+    static let ffmpegIdentity: Set<String> = [
+        "_avcodec_configuration", "_avcodec_license", "_avcodec_version",
+        "_avformat_configuration", "_avformat_license", "_avutil_configuration", "_avutil_license",
+    ]
 
     static func link(
         _ archive: URL,
